@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ESP32-S3 HID 테스트 코드 생성기</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, "Malgun Gothic", sans-serif; }
+    body { margin: 0; background: #10131a; color: #eef2ff; }
+    main { width: min(780px, calc(100% - 32px)); margin: 48px auto; }
+    section { background: #191e2a; border: 1px solid #30384b; border-radius: 16px; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    p { color: #acb6cb; line-height: 1.6; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin: 24px 0; }
+    label { display: grid; gap: 7px; color: #cbd3e5; font-size: 14px; }
+    input, select, button { font: inherit; border-radius: 9px; }
+    input, select { padding: 11px; color: #fff; background: #0d1119; border: 1px solid #3a4358; }
+    .wide { grid-column: 1 / -1; }
+    pre { min-height: 220px; margin: 0; padding: 18px; overflow: auto; white-space: pre-wrap;
+          background: #090c12; border: 1px solid #30384b; border-radius: 10px; color: #b8f7d4; }
+    button { margin-top: 14px; padding: 12px 18px; border: 0; background: #47d78c; color: #07150e;
+             font-weight: 750; cursor: pointer; }
+    button:hover { background: #72e8aa; }
+    #status { margin-left: 12px; color: #72e8aa; }
+    .warning { color: #ffd58a; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .wide { grid-column: auto; } }
+  </style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>ESP32-S3 절대좌표 클릭 테스트</h1>
+    <p>값을 선택한 뒤 아래 버튼을 누르면 PowerShell 코드 전체가 복사됩니다. 게임 PC에서 중요한 창을 닫고 바탕화면을 표시한 상태로 테스트하세요.</p>
+    <div class="grid">
+      <label>게임 PC
+        <select id="device">
+          <option value="172.30.1.201">PC1 — 172.30.1.201</option>
+          <option value="172.30.1.202">PC2 — 172.30.1.202</option>
+          <option value="172.30.1.203">PC3 — 172.30.1.203</option>
+        </select>
+      </label>
+      <label>TCP 포트<input id="port" type="number" value="13001" min="1" max="65535"></label>
+      <label>화면 X 좌표<input id="x" type="number" value="960" min="0"></label>
+      <label>화면 Y 좌표<input id="y" type="number" value="540" min="0"></label>
+      <label>화면 너비<input id="width" type="number" value="1920" min="2"></label>
+      <label>화면 높이<input id="height" type="number" value="1080" min="2"></label>
+      <label>버튼
+        <select id="button"><option>LEFT</option><option>RIGHT</option><option>MIDDLE</option></select>
+      </label>
+      <label>이동 시간(ms)<input id="duration" type="number" value="300" min="0" max="5000"></label>
+    </div>
+    <p class="warning">현재 기본값은 1920×1080 화면의 중앙을 왼쪽 클릭합니다.</p>
+    <pre id="code"></pre>
+    <button id="copy">PowerShell 코드 복사</button><span id="status"></span>
+  </section>
+</main>
+<script>
+  const ids = ["device", "port", "x", "y", "width", "height", "button", "duration"];
+  const el = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
+  const code = document.getElementById("code");
+  function clamp(value, min, max) { return Math.min(Math.max(Number(value) || 0, min), max); }
+  function update() {
+    const width = Math.max(2, Number(el.width.value) || 1920);
+    const height = Math.max(2, Number(el.height.value) || 1080);
+    const x = clamp(el.x.value, 0, width - 1);
+    const y = clamp(el.y.value, 0, height - 1);
+    const hidX = Math.round(x * 32767 / (width - 1));
+    const hidY = Math.round(y * 32767 / (height - 1));
+    code.textContent = `$client = [System.Net.Sockets.TcpClient]::new("${el.device.value}", ${el.port.value})\n` +
+      `$stream = $client.GetStream()\n` +
+      `$writer = [System.IO.StreamWriter]::new($stream)\n` +
+      `$reader = [System.IO.StreamReader]::new($stream)\n` +
+      `$writer.AutoFlush = $true\n` +
+      `$writer.WriteLine("CLICK ${hidX} ${hidY} ${el.button.value} ${el.duration.value}")\n` +
+      `$reader.ReadLine()\n` +
+      `$client.Close()`;
+  }
+  ids.forEach(id => el[id].addEventListener("input", update));
+  document.getElementById("copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      document.getElementById("status").textContent = "복사됨";
+    } catch (_) {
+      const range = document.createRange(); range.selectNodeContents(code);
+      const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+      document.getElementById("status").textContent = "선택됨 — Ctrl+C를 누르세요";
+    }
+  });
+  update();
+</script>
+</body>
+</html>
